@@ -249,6 +249,10 @@ function mergeArgs(cmdParams, posArgs = [], optArgs = {}, importArgs = undefined
         if (args[name] === undefined)
             args[name] = castValue(posArgs[j++], typeOf(name), name);
     }
+    // Extra arguments are an error rather than ignored, as they are usually a value meant for an option,
+    // e.g. `--commit 0` gives the flag --commit and an extra argument 0
+    if (j < posArgs.length)
+        throw new Error(`Unexpected argument '${posArgs[j]}', options take values as --name=value`);
 
     // Finally writes any argument options, e.g. --option=x, looking for match first in option/opts, otherwise root arguments
     for (let option in optArgs) {
@@ -270,16 +274,21 @@ function mergeArgs(cmdParams, posArgs = [], optArgs = {}, importArgs = undefined
  * boolean flag, so that flags never swallow the positional argument that follows them.
  *
  * @param {Param[]} [params] params of the command, if known
- * @returns {(key: string) => boolean}
+ * @returns {(key: string, next: string) => boolean}
  */
 function optionTakesValue(params) {
-    return (key) => {
+    return (key, next) => {
         if (RESERVED_OPTIONS.includes(key))
             return RESERVED_VALUE_OPTIONS.includes(key);
         if (!params)
             return false; // Before the command is known, only reserved options can take values
         const param = params.find(p => optionName(p.name) === key);
-        return !param || !isBooleanType(param.type);
+        if (param) // Like minimist, a boolean flag takes an explicit `--flag false`
+            return !isBooleanType(param.type) || /^(true|false)$/i.test(next);
+        // NOTE: Unknown options are flags, so a typo can't take the next argument and shift the positionals.
+        // Dotted options like --query.limit set a property of a known param, so they take a value.
+        const root = key.split('.')[0];
+        return key.includes('.') && params.some(p => optionName(p.name) === root);
     };
 }
 

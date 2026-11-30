@@ -67,6 +67,22 @@ test('options can be given to a param named options', async () => {
     assert.deepEqual(await run('things withOptions 3 --label=x'), { amount: 3, label: 'x' });
 });
 
+test('unknown options are flags, so they do not shift the positionals', async (t) => {
+    const log = t.mock.method(console, 'warn', () => {});
+    assert.deepEqual(await run('things modernTypes --verbose th x false'), { thing: 'th', counts: 'x', dryRun: false });
+    assert.deepEqual(await run('things modernTypes --verbose false x true'), { thing: 'false', counts: 'x', dryRun: true });
+    assert.equal(log.mock.callCount(), 2);
+});
+
+test('dotted options of known params still take the next argument as value', async () => {
+    assert.deepEqual((await run('things copyThing x --query.limit 5')).query, { limit: 5 });
+});
+
+test('extra positional arguments are an error, not ignored', async () => {
+    await assert.rejects(run('things copyThing abc --commit 0'), /Unexpected argument '0'/);
+    await assert.rejects(run('things withOptions 1 2'), /Unexpected argument '2'/);
+});
+
 test('unknown options are ignored with a warning', async (t) => {
     const { warn } = await output(t, ['things', 'copyThing', 'x', '--comit']);
     assert.match(warn, /Ignoring unknown option --comit/);
@@ -97,7 +113,7 @@ test('-d with a JSON array runs the command once per element', async () => {
 
 test('positionals fill the params left after imported and internal args', async () => {
     assert.equal((await run('things copyThing positional -d {"opts":{"limit":1}}')).id, 'positional');
-    assert.equal((await run('things copyThing positional -d {"id":"imported"}')).id, 'imported');
+    await assert.rejects(run('things copyThing positional -d {"id":"imported"}'), /Unexpected argument 'positional'/);
 });
 
 test('-d requires a JSON object or array of objects', async () => {

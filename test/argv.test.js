@@ -13,8 +13,10 @@ test('boolean flags do not take the next positional as value', () => {
     assert.deepEqual(parse('cmd --dry file.txt', isFlag), { positionals: ['cmd', 'file.txt'], options: { dry: true } });
 });
 
-test('boolean flags accept an explicit true or false', () => {
-    assert.deepEqual(parse('--dry false x', () => false), { positionals: ['x'], options: { dry: 'false' } });
+test('the caller decides from the next token whether a flag takes it', () => {
+    const takesBoolean = (key, next) => /^(true|false)$/.test(next);
+    assert.deepEqual(parse('--dry false x', takesBoolean), { positionals: ['x'], options: { dry: 'false' } });
+    assert.deepEqual(parse('--dry x', takesBoolean), { positionals: ['x'], options: { dry: true } });
     assert.deepEqual(parse('--no-dry'), { positionals: [], options: { dry: false } });
 });
 
